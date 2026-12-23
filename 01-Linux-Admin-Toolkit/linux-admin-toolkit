@@ -1,0 +1,226 @@
+# Linux Admin Toolkit - Learning Guide (Hinglish)
+
+Ye guide sirf aapke liye hai. Isse GitHub par mat daalna. Isme step-by-step likha hai ki project kaise chalana hai, har script kya karti hai, GitHub par kaise push karna hai, aur interview mein kya bolna hai.
+
+---
+
+## Part 1: Linux machine tayyar karo
+
+Aapko ek Ubuntu terminal chahiye. Inme se koi ek option lo:
+
+1. **WSL (Windows par, sabse aasan):** PowerShell ko Administrator mode mein kholo, `wsl --install -d Ubuntu` chalao, restart karo, phir Ubuntu kholkar username aur password set karo.
+2. **VirtualBox:** Ubuntu ISO download karke VM banao.
+3. **AWS EC2 free tier:** Ubuntu instance launch karo aur SSH se connect karo. Isse aapka AWS experience bhi dikhega.
+
+Check karo ki Linux sahi chal raha hai:
+
+```bash
+cat /etc/os-release     # Ubuntu ka version dikhega
+whoami                  # aapka username
+pwd                     # abhi aap kis folder mein ho
+```
+
+Note: `service_check.sh` ko `systemctl` chahiye. WSL mein systemd chalu hona chahiye. Agar error aaye to EC2 ya VirtualBox par test karo.
+
+---
+
+## Part 2: Project files Linux mein lao
+
+Maine jo zip diya hai (`linux-admin-toolkit.zip`), usse Linux machine mein copy karo. WSL mein Windows ki files `/mnt/c/Users/<naam>/Downloads/` mein hoti hain.
+
+```bash
+sudo apt update && sudo apt install -y unzip git
+cp /mnt/c/Users/<naam>/Downloads/linux-admin-toolkit.zip ~
+cd ~ && unzip linux-admin-toolkit.zip
+cd linux-admin-toolkit
+chmod +x scripts/*.sh       # scripts ko chalne ki permission do
+ls -l scripts/              # x permission dikhegi (-rwxr-xr-x)
+```
+
+`chmod +x` ka matlab: file ko executable banao. Interview mein ye pooch sakte hain.
+
+---
+
+## Part 3: Har script ko samjho aur chalao
+
+Pehle har script ko editor mein kholkar padho (`nano scripts/system_health.sh`). Comments padhne se samajh aa jayega.
+
+### 1) system_health.sh - server ki sehat
+
+```bash
+./scripts/system_health.sh
+```
+
+Ye kya karta hai:
+- `uptime -p`: server kitni der se chal raha hai.
+- `/proc/loadavg`: CPU load (1, 5 aur 15 minute ka average). Agar load CPU cores se bahut zyada ho to server dabav mein hai.
+- `free -h`: RAM ki jankari. `-h` ka matlab human readable (GB, MB).
+- `df -h /`: disk space. Use% 80 se upar ho to warning.
+- `ps -eo ... --sort=-%mem`: sabse zyada memory khane wale 5 processes.
+
+Khud try karo: `DISK_LIMIT=10 ./scripts/system_health.sh` chalao. Limit kam hone se WARNING dikhegi.
+
+### 2) log_monitor.sh - logs mein attack aur errors dhoondho
+
+```bash
+./scripts/log_monitor.sh sample_logs/auth.log.sample     # demo
+sudo ./scripts/log_monitor.sh                            # asli log
+```
+
+Ye kya karta hai:
+- `/var/log/auth.log` mein login ki saari koshishein likhi hoti hain.
+- `grep -ci "failed password"`: kitni baar galat password dala gaya.
+- `grep -oE "from [0-9.]+"`: sirf IP address nikalta hai.
+- `sort | uniq -c | sort -rn`: IP ko gino aur sabse zyada wale ko upar dikhao.
+- 5 ya usse zyada failed login ho to ALERT (brute-force ka shak).
+
+Pipe `|` ka matlab: ek command ka output agli command ko input mein do. Ye Linux ki sabse zaroori cheez hai.
+
+### 3) backup.sh - folder ka backup
+
+```bash
+mkdir -p ~/test_data && echo "hello" > ~/test_data/a.txt
+./scripts/backup.sh ~/test_data ~/backups
+ls -lh ~/backups
+KEEP=2 ./scripts/backup.sh ~/test_data ~/backups     # 3-4 baar chalao
+```
+
+Ye kya karta hai:
+- `tar -czf`: c = banao, z = compress (gzip), f = file ka naam.
+- `date +%Y%m%d_%H%M%S`: naam mein date aur time, jaise `test_data_20261207_160000.tar.gz`.
+- `ls -1t ... | tail -n +8`: sabse purane backups chunta hai, aur unhe `rm` se hata deta hai. Isse disk bharti nahi.
+
+Restore karna seekho: `tar -xzf ~/backups/<file>.tar.gz -C /tmp`. Interview mein "backup se restore kaise karoge" pooch sakte hain.
+
+### 4) user_manage.sh - users aur permissions
+
+```bash
+sudo ./scripts/user_manage.sh add devuser devteam
+ls -ld /home/devuser          # drwxr-x--- dikhega
+id devuser
+sudo ./scripts/user_manage.sh list
+sudo ./scripts/user_manage.sh delete devuser
+```
+
+Permissions samjho (`chmod 750`):
+- Pehla number (7) = owner: read(4) + write(2) + execute(1).
+- Dusra (5) = group: read(4) + execute(1).
+- Teesra (0) = baaki sab: kuch nahi.
+
+Useful commands: `useradd -m` (home folder banao), `groupadd`, `usermod -aG group user` (group mein jodo), `passwd user` (password set), `/etc/passwd` (saare users ki list).
+
+### 5) service_check.sh - service band ho to restart
+
+```bash
+sudo ./scripts/service_check.sh ssh
+sudo systemctl stop ssh                  # jaan-bujhkar band karo
+sudo ./scripts/service_check.sh ssh      # ye use wapas chalu karega
+```
+
+Ye kya karta hai: `systemctl is-active` service ka status batata hai. Band ho to `systemctl restart` chalata hai. Exit code: `0` = theek, `2` = restart fail. Script ke log `logs/service_check.log` mein jaate hain.
+
+Dhyan do: EC2 par ssh band mat karna agar aap usi se connected ho, warna lock ho jaoge. Test ke liye `cron` service use karo: `sudo ./scripts/service_check.sh cron`.
+
+---
+
+## Part 4: Cron se automate karo
+
+```bash
+crontab -e                  # editor khulega, pehli baar nano chuno
+```
+
+`crontab.example` ki lines paste karo aur `TOOLKIT=` ka path apne folder se badlo (`pwd` se path dekho). Cron ka format:
+
+```
+*  *  *  *  *   command
+|  |  |  |  |
+|  |  |  |  +-- din (0-7, 0 aur 7 = Sunday)
+|  |  |  +----- mahina
+|  |  +-------- mahine ka din
+|  +----------- ghanta
++-------------- minute
+```
+
+Check karo ki chal raha hai: `crontab -l`, aur kuch der baad `ls logs/` mein files dikhengi.
+
+---
+
+## Part 5: GitHub par push karo
+
+### Pehle ek baar ka setup
+
+```bash
+git config --global user.name "Vishakha Jadhav"
+git config --global user.email "vishakhajadhav1409@gmail.com"
+```
+
+### GitHub par naya repo banao
+
+1. github.com par login karo, upar `+` > **New repository**.
+2. Repository name: `linux-admin-toolkit`
+3. Public rakho. **README, .gitignore ya license add MAT karo** (humare paas pehle se hain).
+4. **Create repository** dabao.
+
+### Terminal se push karo
+
+```bash
+cd ~/linux-admin-toolkit
+git init -b main
+git add .
+git status                      # dekho kaunsi files jaayengi
+git commit -m "Add Linux admin toolkit: monitoring, backup, user and service scripts"
+git remote add origin https://github.com/vishakhajadhav1409/linux-admin-toolkit.git
+git push -u origin main
+```
+
+Push par username maangega. **Password ki jagah Personal Access Token** dena padta hai:
+GitHub > Settings > Developer settings > Personal access tokens > Tokens (classic) > Generate new token, `repo` tick karo. Token ko copy karke password ki jagah paste karo.
+
+Push ke baad `https://github.com/vishakhajadhav1409/linux-admin-toolkit` kholkar check karo ki README dikh raha hai.
+
+### Baad mein badlav ho to
+
+```bash
+git add .
+git commit -m "Describe what you changed"
+git push
+```
+
+---
+
+## Part 6: Repo ko mazboot banao
+
+1. **Screenshots daalo:** har script ka terminal output ka screenshot lo, `docs/` folder mein rakho aur README mein `![health report](docs/health.png)` se lagao.
+2. **Repo ko "About" dalo:** repo page par gear icon > description likho: "Bash scripts for Linux server monitoring, backup, user management and service checks".
+3. **Topics lagao:** `linux`, `bash`, `shell-scripting`, `sysadmin`, `ubuntu`, `cron`.
+
+---
+
+## Part 7: Resume mein kaise likhna hai
+
+```
+Linux Admin Toolkit | Bash, Ubuntu, cron
+Wrote Bash scripts for system health monitoring, log analysis, date-stamped backups,
+user and permission management, and service checks, scheduled with cron.
+GitHub: https://github.com/vishakhajadhav1409/linux-admin-toolkit
+```
+
+Ye line tabhi likhna jab aapne scripts khud chalakar dekhe ho.
+
+---
+
+## Part 8: Interview ke sawal jo isse aa sakte hain
+
+1. File permissions 755 aur 644 ka matlab? `chmod` kaise kaam karta hai?
+2. Server slow ho gaya, aap kya check karoge? (`uptime`, `free -h`, `df -h`, `ps`, `top`)
+3. Failed logins kaise dhoondhoge? (`grep "Failed password" /var/log/auth.log`)
+4. `cron` kya hai? Roz subah 2 baje script kaise chalaoge? (`0 2 * * *`)
+5. User banana, group mein jodna, aur delete karna kaise hota hai?
+6. Backup ke liye `tar` ka use batao. Restore kaise karoge?
+7. Service band ho jaye to kaise check aur restart karoge? (`systemctl status/restart`)
+8. Pipe `|` aur redirection `>` `>>` mein kya fark hai?
+9. `/var/log`, `/etc`, `/home`, `/proc` folders mein kya hota hai?
+10. Process ko kill kaise karte hain? (`ps`, `kill`, `kill -9`)
+
+Seekhne ka tareeka: har command khud chalao, `man <command>` padho, aur galti karke dekho (kisi test machine par).
+

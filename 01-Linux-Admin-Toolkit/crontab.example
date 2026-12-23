@@ -1,0 +1,18 @@
+# Example cron jobs for linux-admin-toolkit.
+# Install with: crontab -e   (paste these lines, then change TOOLKIT to your real path)
+#
+# Format:  minute hour day-of-month month day-of-week  command
+#
+TOOLKIT=/home/ubuntu/linux-admin-toolkit
+
+# Health report every hour (at minute 0)
+0 * * * *   $TOOLKIT/scripts/system_health.sh >/dev/null 2>&1
+
+# Backup /etc every day at 2:00 AM, keep the newest 7 backups
+0 2 * * *   $TOOLKIT/scripts/backup.sh /etc $TOOLKIT/backups >> $TOOLKIT/logs/backup.log 2>&1
+
+# Check the SSH service every 5 minutes (put this one in root's crontab: sudo crontab -e)
+*/5 * * * * $TOOLKIT/scripts/service_check.sh ssh >/dev/null 2>&1
+
+# Scan the auth log every day at 6:00 AM (root's crontab, because auth.log needs root)
+0 6 * * *   $TOOLKIT/scripts/log_monitor.sh >> $TOOLKIT/logs/log_monitor.log 2>&1

@@ -1,0 +1,21 @@
+<form id="studentForm">
+
+    <input 
+      type="text" 
+      id="name" 
+      placeholder="Enter Name"
+      required
+    >
+
+    <input 
+      type="email" 
+      id="email" 
+      placeholder="Enter Email"
+      required
+    >
+
+    <button type="submit">
+        Register
+    </button>
+
+</form>

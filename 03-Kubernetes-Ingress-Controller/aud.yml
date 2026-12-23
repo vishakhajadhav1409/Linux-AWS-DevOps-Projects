@@ -1,0 +1,36 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: audio-deployment
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: audio
+  template:
+    metadata:
+      labels:
+        app: audio
+    spec:
+      containers:
+        - name: audio-container
+          image: alamshkh/testapp:aud  # Replace with your actual image
+          ports:
+            - containerPort: 80
+
+
+---
+
+# audio-service.yaml
+apiVersion: v1
+kind: Service
+metadata:
+  name: audio-service
+spec:
+  type: LoadBalancer
+  selector:
+    app: audio
+  ports:
+    - protocol: TCP
+      port: 80
+      targetPort: 80

@@ -1,0 +1,57 @@
+# Deploy application
+kubectl apply -f vid.yml
+kubectl apply -f aud.yml
+
+# Check deployments and services
+kubectl get pods
+kubectl get svc
+
+# Install ingress controller
+kubectl create namespace ingress-nginx
+kubectl apply -f https://raw.githubusercontent.com/kubernetes/ingress-nginx/controller-v1.10.1/deploy/static/provider/cloud/deploy.yaml
+
+# Check ingress controller pod and service
+kubectl get pods -n ingress-nginx
+kubectl get svc -n ingress-nginx
+
+# Apply ingress resource
+kubectl apply -f media-ingress.yml  ###(if error exclude IP Protocol 4)
+kubectl get ingress
+kubectl describe ingress media-ingress
+
+# Find ingress controller pod’s node
+kubectl get pods -n ingress-nginx -o wide
+
+# Get public IP of that node from AWS EC2 console
+
+# Access app in browser:
+http://<node-public-ip>:<nodeport>/video
+http://<node-public-ip>:<nodeport>/audio
+
+
+
+
+#######  DELETE
+# Delete audio deployment
+kubectl delete deployment audio-deployment
+
+# Delete video deployment
+kubectl delete deployment video-deployment
+
+# Delete audio service
+kubectl delete service audio-service
+
+# Delete video service
+kubectl delete service video-service
+
+# Delete ingress resource from default namespace
+kubectl delete ingress media-ingress
+
+# (Optional) Delete ingress resource from ingress-nginx namespace if it exists
+kubectl delete ingress media-ingress -n ingress-nginx
+
+# Delete the ingress controller and all its resources
+kubectl delete -f https://raw.githubusercontent.com/kubernetes/ingress-nginx/controller-v1.10.1/deploy/static/provider/cloud/deploy.yaml
+
+# Delete the ingress-nginx namespace (cleanup any remaining resources)
+kubectl delete namespace ingress-nginx
